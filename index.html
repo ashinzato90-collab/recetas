@@ -80,7 +80,7 @@ body{margin:0;background:#efe6d3;color:#38322a;font:16px/1.45 Montserrat,'Segoe 
 #lado h2{font:600 21px/1.1 'Cormorant Garamond',Georgia,serif;color:#7d5c12;margin:22px 0 8px}
 #hojalado{position:sticky;top:20px}
 #lado label{display:block;font-size:13.5px;color:#6d6455}
-#lado input[type=text]{width:100%;min-height:44px;padding:8px 12px;border:1.5px solid #cdb57a;border-radius:10px;background:#fffefb;color:inherit;font:inherit}
+#lado input[type=text],#lado input[type=password]{width:100%;min-height:44px;padding:8px 12px;border:1.5px solid #cdb57a;border-radius:10px;background:#fffefb;color:inherit;font:inherit}
 #lado input::placeholder{color:#7a705f}
 #lado input:focus-visible,#app button:focus-visible{outline:3px solid #4a4465;outline-offset:1px}
 .pac{display:grid;grid-template-columns:1fr 84px 128px;gap:10px}
@@ -177,6 +177,7 @@ body{margin:0;background:#efe6d3;color:#38322a;font:16px/1.45 Montserrat,'Segoe 
  <div class="fin"><button class="pri" id="imprimir">Imprimir receta</button><button id="pdf">Descargar PDF</button><button id="png">Guardar imagen</button><button id="nueva">Nueva receta</button></div>
  <p id="ayimp" class="mk">Al imprimir, en <b>Destino</b> elige la impresora de hojas <b>A4</b>, no la de tickets (80 mm). Si no la ves, descarga el PDF.</p>
  <p id="estado" role="status"></p>
+ <div id="nub" hidden><h2>Conectar aprendizaje</h2><p class="mk" id="nubt" role="status"></p><label for="nubr">Repositorio privado</label><input id="nubr" type="text" autocomplete="off" spellcheck="false"><label for="nubk">Clave de acceso de GitHub</label><input id="nubk" type="password" autocomplete="off"><div class="fin"><button class="pri" id="nubb">Conectar</button></div></div>
  <div id="apr" hidden><h2>Aprendizaje</h2><p id="aprt" class="mk" role="status"></p><div class="fin"><button id="aprb">Descargar aprendizaje</button><button id="aprx">Borrar lo guardado</button></div></div>
 </section>
 <section id="hojalado"><p id="nota">Puedes hacer clic en cualquier texto de la hoja para corregirlo.</p><div id="marco"></div></section>
@@ -675,16 +676,38 @@ const Apr=(()=>{let bd=null;const abre=()=>bd||=new Promise((si,no)=>{const q=in
  const fe=L=>{const o={};for(const r of L)for(const p of r.prod){const x=o[p.g]||={b:0,m:0};p.c&&p.gc.includes(p.c)?x.b++:x.m++}return o};
  let turno=0;
  /* aprende por dentro: solo adopta el cambio si en recetas apartadas lee igual o mejor que antes */
- const aprende=async()=>{const yo=++turno,L=(await op('readonly',s=>s.getAll())).sort((a,b)=>a.o-b.o).slice(-150);if(L.length<3)return;const S=L.map(muestras),k=Math.min(8,Math.ceil(L.length/3)),pa=async()=>{await respira();if(yo!==turno)throw 0},
+ const aprende=async()=>{const yo=++turno,L=(await op('readonly',s=>s.getAll())).sort((a,b)=>a.o-b.o).slice(-150);if(L.length<3)return;const S=L.map(r=>{try{return muestras(r)}catch{return[]}}),k=Math.min(8,Math.ceil(L.length/3)),pa=async()=>{await respira();if(yo!==turno)throw 0},
   a=await Lector.aprende(MB,S.slice(0,-k).flat(),pa),MA={...MB,M:a.M};let antes=0,luego=0;for(const q of S.slice(-k).flat().filter(q=>q.nom)){antes+=Lector.acierta(MB,q.ms,q.T);await pa();luego+=Lector.acierta(MA,q.ms,q.T);await pa()}
   const sirve=luego>=antes,f=sirve?await Lector.aprende(MB,S.flat(),pa):null;MODELO.M=f?f.M:MB.M;MODELO.vistas=f?f.vistas:[];MODELO.fe=fe(L);await op('readwrite',s=>s.put({id:'modelo',firma:firma(),M:f?f.M:null,vistas:MODELO.vistas,fe:MODELO.fe,recetas:L.length,antes,luego}),'m')},
  carga=async()=>{const m=await op('readonly',s=>s.get('modelo'),'m');if(m?.M&&m.firma===firma()){MODELO.M=m.M;MODELO.vistas=m.vistas;MODELO.fe=m.fe}else if(m)await aprende()};
+ /* Copia en un repositorio PRIVADO de GitHub: un archivo por receta. La clave queda solo en este navegador. */
+ const API='https://api.github.com/repos/',gh=async(n,ruta,o={})=>{const r=await fetch(API+n.repo+ruta,{...o,cache:'no-store',headers:{Authorization:'Bearer '+n.clave,Accept:o.crudo?'application/vnd.github.raw+json':'application/vnd.github+json'}});if(!r.ok&&!(o.pasa||[]).includes(r.status))throw Object.assign(Error('GitHub '+r.status),{st:r.status});return r},
+  leeNube=()=>op('readonly',s=>s.get('nube'),'m'),anota=async x=>{const n=await leeNube();if(n)await op('readwrite',s=>s.put({...n,...x}),'m')},
+  aB64=t=>{const u=new TextEncoder().encode(t);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)},
+  vale=r=>r&&typeof r.id==='string'&&/^[\w-]{8,60}$/.test(r.id)&&Number.isFinite(r.o)&&['prod','proc','past'].every(k=>Array.isArray(r[k]))&&JSON.stringify(r).length<2e6,
+  privado=async n=>{const j=await(await gh(n,'')).json();if(j.private!==true)throw Object.assign(Error('publico'),{st:'publico'});return j};
+ let enNube=null,otra=false;
+ const nube=()=>{if(enNube){otra=true;return enNube}return enNube=(async()=>{const n=await leeNube();if(!n||!navigator.onLine)return;let nuevas=0;
+   try{await privado(n);const t=await gh(n,'/git/trees/HEAD?recursive=1',{pasa:[404,409]}),F=t.ok?(await t.json()).tree.filter(x=>/^r\/\d+-[\w-]+\.json$/.test(x.path)):[],hay=new Map(F.map(x=>[x.path.replace(/^r\/\d+-|\.json$/g,''),x]));
+    for(const r of await op('readonly',s=>s.getAll())){const{sha,env,...lim}=r,tx=JSON.stringify(lim),fi=tx.length+':'+[...tx].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7);if(env===fi)continue;const y=hay.get(r.id),ruta=y?y.path:`r/${r.o}-${r.id}.json`,q=await gh(n,'/contents/'+ruta,{method:'PUT',body:JSON.stringify({message:'aprendizaje',content:aB64(tx),...(y?{sha:y.sha}:{})})}),nsha=(await q.json()).content.sha;
+     await op('readwrite',s=>{const g=s.get(r.id);g.onsuccess=()=>{if(g.result)s.put({...g.result,env:fi,sha:nsha})};return g});hay.delete(r.id)}
+    const mias=new Map((await op('readonly',s=>s.getAll())).map(r=>[r.id,r.sha]));
+    for(const[id,x]of[...hay].sort((a,b)=>b[1].path.split('/')[1].split('-')[0]-a[1].path.split('/')[1].split('-')[0]).slice(0,150)){if(mias.has(id))continue;let r;try{r=JSON.parse(await(await gh(n,'/git/blobs/'+x.sha,{crudo:true})).text())}catch(e){if(e.st)throw e;continue}if(!vale(r)||r.id!==id)continue;const tx=JSON.stringify(r);r.env=tx.length+':'+[...tx].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7);r.sha=x.sha;await op('readwrite',s=>s.put(r));nuevas++}
+    await anota({bien:new Date().toLocaleString('es-PE'),mal:''})}
+   catch(e){await anota({mal:String(e?.st||'red')}).catch(()=>{})}
+   if(nuevas)aprende().catch(()=>{})})().catch(()=>{}).finally(()=>{enNube=null;if(otra){otra=false;nube()}})},
+  conecta=async(repo,clave)=>{const n={id:'nube',repo,clave},j=await privado(n);if(!j.permissions?.push)throw Object.assign(Error('permiso'),{st:'permiso'});await op('readwrite',s=>s.put(n),'m');await nube();return estadoNube()},
+  estadoNube=async()=>{const n=await leeNube();return n&&{repo:n.repo,bien:n.bien,mal:n.mal,n:(await op('readonly',s=>s.getAll())).length}};
  const ver=async()=>{if(location.hash!=='#aprendizaje')return;const L=await op('readonly',s=>s.getAll());$('apr').hidden=!L.length;if(!L.length)return;const p=L.flatMap(r=>r.prod),b=p.filter(x=>x.c&&x.gc.includes(x.c)).length;
   $('aprt').textContent=`${L.length} ${L.length===1?'receta guardada':'recetas guardadas'} en este equipo para que el lector mejore. Leyó bien ${b} de ${p.length} productos.`};
- return{async guarda(){try{const r=arma(D);if(!r)return;const L=await op('readonly',s=>s.getAll()),ya=L.find(x=>x.id===r.id);r.o=ya?ya.o:L.reduce((m,x)=>Math.max(m,x.o),0)+1;await op('readwrite',s=>s.put(r));navigator.storage?.persist?.();await ver();await aprende()}catch{}},ver,carga,
+ return{async guarda(){try{const r=arma(D);if(!r)return;const L=await op('readonly',s=>s.getAll()),ya=L.find(x=>x.id===r.id);r.o=ya?ya.o:Math.floor(Date.now()/864e5);if(ya?.sha)r.sha=ya.sha;await op('readwrite',s=>s.put(r));navigator.storage?.persist?.();await ver();nube();await aprende()}catch{}},ver,carga,nube,conecta,estadoNube,
   async baja(){const L=await op('readonly',s=>s.getAll()),a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({tipo:'aprendizaje-recetas',v:1,recetas:L})],{type:'application/json'}));a.download=`aprendizaje-recetas-${hoy().split('/').reverse().join('-')}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);$('aprt').textContent=`Archivo descargado con ${L.length} ${L.length===1?'receta':'recetas'}. Sirve para reentrenar el lector.`},
-  async borra(){turno++;await op('readwrite',s=>s.clear());await op('readwrite',s=>s.clear(),'m');MODELO.M=MB.M;MODELO.vistas=[];MODELO.fe=null;$('apr').hidden=true}}})();
-if(MODELO){Apr.carga().catch(()=>{});Apr.ver().catch(()=>{});for(const b of['imprimir','pdf','png'])$(b).addEventListener('click',()=>{if(!faltan().length)Apr.guarda()},true);$('aprb').onclick=()=>Apr.baja().catch(()=>{$('aprt').textContent='No se pudo descargar. Intenta otra vez.'});
+  async borra(){turno++;await op('readwrite',s=>s.clear());await op('readwrite',s=>s.delete('modelo'),'m');MODELO.M=MB.M;MODELO.vistas=[];MODELO.fe=null;$('apr').hidden=true}}})();
+/* Pantalla escondida para conectar: el link terminado en #conectar */
+const conectar=async()=>{const on=location.hash==='#conectar';$('nub').hidden=!on;if(!on)return;const M={401:'La clave no es válida o ya venció. Crea otra y pégala aquí.',403:'La clave no tiene permiso para este repositorio.',404:'No encuentro el repositorio. Revisa el nombre y que la clave tenga acceso a él.',publico:'Ese repositorio es público. Usa uno privado: aquí van datos de recetas.',permiso:'La clave solo puede leer. Créala con permiso «Contents: Read and write».',red:'No hay conexión con GitHub. Revisa el internet.'},di=e=>{$('nubt').textContent=!e?'Este equipo todavía no está conectado.':e.mal?(M[e.mal]||'GitHub no respondió (código '+e.mal+'). Se intentará otra vez.'):`Conectado a ${e.repo}. ${e.n} ${e.n===1?'receta aprendida':'recetas aprendidas'}. Última copia: ${e.bien||'pendiente'}.`};
+ if(!$('nubr').value){const d=location.hostname.match(/^([\w-]+)\.github\.io$/);$('nubr').value=(d?d[1]+'/':'')+'recetas-aprendizaje'}di(await Apr.estadoNube().catch(()=>null));$('nub').scrollIntoView();
+ $('nubb').onclick=async()=>{const r=$('nubr').value.trim(),k=$('nubk').value.trim();if(!/^[\w.-]+\/[\w.-]+$/.test(r)||!k){$('nubt').textContent='Escribe el repositorio (cuenta/nombre) y pega la clave.';return}$('nubb').disabled=true;$('nubt').textContent='Conectando…';try{di(await Apr.conecta(r,k));$('nubk').value=''}catch(e){di({mal:e?.st||'red'})}$('nubb').disabled=false}};
+if(MODELO){Apr.carga().catch(()=>{}).finally(()=>Apr.nube());addEventListener('online',()=>Apr.nube());addEventListener('hashchange',()=>{conectar();Apr.ver().catch(()=>{})});conectar();Apr.ver().catch(()=>{});for(const b of['imprimir','pdf','png'])$(b).addEventListener('click',()=>{if(!faltan().length)Apr.guarda()},true);$('aprb').onclick=()=>Apr.baja().catch(()=>{$('aprt').textContent='No se pudo descargar. Intenta otra vez.'});
  let s=0;$('aprx').onclick=()=>{if(!s){$('aprx').textContent='¿Ya lo descargaste? Toca otra vez para borrar';s=setTimeout(()=>{s=0;$('aprx').textContent='Borrar lo guardado'},4000);return}clearTimeout(s);s=0;$('aprx').textContent='Borrar lo guardado';Apr.borra()}}
 
 const limpiar=()=>{leyendo?.abort();leyendo=null;clearInterval(tic);$('app').classList.remove('leyendo');D=nuevaD();verFoto('');estadoLey('');$('nota').textContent='Puedes hacer clic en cualquier texto de la hoja para corregirlo.';$('fmal').textContent='';D=nuevaD();for(const k of['nombre','edad','fecha'])$(k).value=D[k];$('ok').checked=false;$('q').value='';mostrarRes();todo();$('nombre').focus()};
