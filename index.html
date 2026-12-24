@@ -618,7 +618,7 @@ function armarLocal(r,c,z,tr){const d=nuevaD();d.leida=true;let malos=0,tot=0;
  const W=c.width,H=c.height,caso=q=>recorte(c,q[0]-16,q[1]-14,q[2]+16,q[3]+14);d.tinta={};
  for(const k of['nombre','edad','fecha'])if(z[k])d.tinta[k]=tintaDe(c,z[k],k==='fecha'?1:6);if(d.tinta.fecha)d.fecha='';
  if(d.tinta.nombre)d.avisos.push({t:'Escribe el nombre del paciente',i:caso(z.nombre),nombre:true});
- for(const[k,q]of[['edad',tr.edad],['fecha',tr.fecha]])if(q){const f=v=>k==='edad'?v+' años':v.replace(/(\d\d)$/,'20$1'),hy=hoy().replace(/\d\d(\d\d)$/,'$1'),h=k==='fecha'?q.findIndex(w=>w.t===hy&&w.v>q[0].v-.35):-1;if(h>0)q.unshift(q.splice(h,1)[0]);const ok=k==='edad'?q[0].v>-8.3&&q[0].v-q[1].v>.4:h>=0||(q[0].v>-5.6&&q[0].v-q[1].v>.4);d[k]=f(q[0].t);if(!ok)d.avisos.push({t:k==='edad'?'¿Qué edad dice?':'¿Qué fecha dice?',i:caso(z[k]),campo:k,ops:q.map(w=>f(w.t)),pone:f(q[0].t)})}
+ for(const[k,q]of[['edad',tr.edad],['fecha',tr.fecha]])if(q){const f=v=>k==='edad'?v+' años':v.replace(/(\d\d)$/,'20$1'),hy=hoy().replace(/\d\d(\d\d)$/,'$1'),h=k==='fecha'?q.findIndex(w=>w.t===hy&&w.v>q[0].v-.35):-1;if(h>0)q.unshift(q.splice(h,1)[0]);const ok=k==='edad'?q[0].v>-8.3&&q[0].v-q[1].v>.4:h===0;d[k]=f(q[0].t);if(!ok)d.avisos.push({t:k==='edad'?'¿Qué edad dice?':'¿Qué fecha dice?',i:caso(z[k]),campo:k,ops:q.map(w=>f(w.t)),pone:f(q[0].t)})}
  for(const u of Lector.pastillas(tr,MODELO))d.past.push(pastillaDe(u,c));
  if(!d.tinta.nombre)d.avisos.push({t:'No encontré el nombre: escríbelo tú',i:recorte(c,0,H*.07,W,H*.18)});
  if(z.past.length)d.pastinta=tintaDe(c,[W*.14,Math.min(...z.past.map(l=>l.caja[1])),W*.965,Math.min(H*.915,Math.max(...z.past.map(l=>l.caja[3])))],14,(x,y)=>z.molde.has(y*W+x));
